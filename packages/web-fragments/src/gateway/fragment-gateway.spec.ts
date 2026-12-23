@@ -332,11 +332,22 @@ describe('registerFragment() with an endpoint that is not an origin', () => {
 		expect(warn).not.toHaveBeenCalled();
 	});
 
+	test('does not read an endpoint getter', () => {
+		const endpoint = vi.fn(() => 'https://shop.example.com');
+		new FragmentGateway().registerFragment({
+			fragmentId: 'cart',
+			routePatterns: ['/cart/:_*'],
+			get endpoint() {
+				return endpoint();
+			},
+		});
+		expect(endpoint).not.toHaveBeenCalled();
+	});
+
 	test.each([
 		'https://shop.example.com/apps/cart/',
 		'https://shop.example.com/?theme=dark',
 		'https://shop.example.com#cart',
-		'https://shop.example.com/@scope/cart',
 		'ftp://shop.example.com',
 		'localhost:3000',
 		'',
@@ -348,11 +359,29 @@ describe('registerFragment() with an endpoint that is not an origin', () => {
 		);
 	});
 
+	test('warns about an undefined endpoint', () => {
+		// such as an environment variable that is not set
+		register(undefined!);
+		expect(warn).toHaveBeenCalledOnce();
+		expect(warn.mock.calls[0][0]).toContain(
+			'The endpoint of fragment "cart" must be an origin, such as "https://shop.example.com", but it\'s undefined.',
+		);
+	});
+
+	test('hides everything up to the last "@"', () => {
+		register('https://shop.example.com/@scope/cart');
+		expect(warn).toHaveBeenCalledOnce();
+		expect(warn.mock.calls[0][0]).toContain('but it\'s "https://***@scope/cart".');
+	});
+
 	test.each([
 		'https://user:secret@shop.example.com',
 		'https://user:sec/ret@shop.example.com',
 		'https://user:sec@ret@shop.example.com',
 		'user:secret@shop.example.com',
+		' https://user:secret@shop.example.com',
+		's3://user:secret@shop.example.com',
+		'https://user:/secret@shop.example.com',
 	])('warns about "%s" without printing the password', (endpoint) => {
 		register(endpoint);
 		expect(warn).toHaveBeenCalledOnce();

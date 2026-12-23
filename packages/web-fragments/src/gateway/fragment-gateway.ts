@@ -73,9 +73,8 @@ function isHttpOrigin(endpoint: string): boolean {
 
 /** Removes the username and password from an `endpoint` string, which may not be a valid URL. */
 function redactCredentials(endpoint: string): string {
-	// a password with an unescaped `/`, `?` or `#` makes the URL invalid, so then hide everything up to the last `@`
-	const credentials = URL.canParse(endpoint) ? /^([a-z]+:\/\/)?[^/?#]*@/i : /^([a-z]+:\/\/)?.*@/is;
-	return endpoint.replace(credentials, '$1***@');
+	// hide everything up to the last `@`, because a password in a malformed URL can end up in any part of it
+	return endpoint.replace(/^([a-z][a-z\d+.-]*:\/\/)?.*@/is, '$1***@');
 }
 
 export class FragmentGateway {
@@ -128,10 +127,15 @@ export class FragmentGateway {
 			);
 		}
 
-		if (typeof fragmentConfig.endpoint === 'string' && !isHttpOrigin(fragmentConfig.endpoint)) {
+		// a getter is not read here, because its value may not be available until the first request
+		const descriptor = Object.getOwnPropertyDescriptor(fragmentConfig, 'endpoint');
+		const isGetter = descriptor ? descriptor.get !== undefined : 'endpoint' in fragmentConfig;
+		const endpoint: unknown = descriptor?.value;
+		if (!isGetter && (endpoint === undefined || (typeof endpoint === 'string' && !isHttpOrigin(endpoint)))) {
+			const actual = endpoint === undefined ? 'undefined' : `"${redactCredentials(endpoint)}"`;
 			console.warn(
 				`\x1b[31m Warning: The endpoint of fragment "${fragmentConfig.fragmentId}" must be an origin, such as` +
-					` "https://shop.example.com", but it's "${redactCredentials(fragmentConfig.endpoint)}".` +
+					` "https://shop.example.com", but it's ${actual}.` +
 					' The gateway adds the path and query of each request itself. To send requests to a different path,' +
 					' use an endpoint function. This will be an error in 1.0. \x1b[0m',
 			);
